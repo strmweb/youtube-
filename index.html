@@ -95,6 +95,32 @@
         }
         .panasonic-overlay.active { opacity: 1; }
 
+        /* Оверлей ретро-царапин и пыли */
+        .scratch-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 6;
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="f"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15 0"/></filter><rect width="100%\" height="100%\" filter="url(%23n)"/></svg>');
+        }
+        .scratch-overlay.active { opacity: 1; }
+
+        /* Оверлей рамки телевизора */
+        .tv-frame {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            border: 12px solid #2b2b2b;
+            border-radius: 12px;
+            box-shadow: inset 0 0 20px #000, 0 0 15px rgba(0,0,0,0.8);
+            opacity: 0;
+            transition: opacity 0.3s;
+            z-index: 7;
+        }
+        .tv-frame.active { opacity: 1; }
+
         .controls-box {
             background: var(--panel-bg);
             padding: 20px;
@@ -147,6 +173,19 @@
             white-space: nowrap;
         }
         .btn:hover { opacity: 0.9; }
+        .btn-rec {
+            background: #ff5252;
+            color: #fff;
+        }
+        .btn-rec.recording {
+            background: #b71c1c;
+            animation: pulse 1.5s infinite;
+        }
+        @keyframes pulse {
+            0% { opacity: 1; }
+            50% { opacity: 0.5; }
+            100% { opacity: 1; }
+        }
         .btn-small {
             background: #333;
             color: var(--text);
@@ -182,17 +221,17 @@
         .checkbox-row {
             display: flex;
             flex-wrap: wrap;
-            gap: 15px;
+            gap: 12px;
             margin-top: 5px;
         }
         .checkbox-group {
             display: flex;
             align-items: center;
-            gap: 8px;
-            font-size: 0.85rem;
+            gap: 6px;
+            font-size: 0.8rem;
             cursor: pointer;
         }
-        .cartoon-panel, .panasonic-panel, .audio-panel, .handheld-panel {
+        .sub-panel {
             background: #252528;
             border: 1px solid #3a3a40;
             border-radius: 8px;
@@ -202,7 +241,7 @@
             gap: 10px;
             margin-top: 4px;
         }
-        .cartoon-panel.active, .panasonic-panel.active, .audio-panel.active, .handheld-panel.active {
+        .sub-panel.active {
             display: flex;
         }
         .status-warn {
@@ -225,6 +264,8 @@
                 <iframe id="iframePlayer" sandbox="allow-scripts allow-same-origin allow-forms"></iframe>
                 <div class="vhs-overlay" id="vhsOverlay"></div>
                 <div class="panasonic-overlay" id="panasonicOverlay"></div>
+                <div class="scratch-overlay" id="scratchOverlay"></div>
+                <div class="tv-frame" id="tvFrame"></div>
             </div>
             <p id="modeIndicator" style="font-size: 0.75rem; color: #777; margin-top: 10px;">Окно Shorts (9:16) • Оригинал внутри</p>
         </div>
@@ -264,6 +305,14 @@
 
             <hr style="border-color: var(--border); margin: 5px 0;">
 
+            <!-- Кнопка записи и скачивания -->
+            <div class="row" style="justify-content: space-between;">
+                <button class="btn btn-rec" id="recBtn" onclick="toggleRecording()">🔴 Запись и скачивание (.webm)</button>
+                <span id="recStatus" style="font-size: 0.75rem; color: #aaa;">Готово к записи</span>
+            </div>
+
+            <hr style="border-color: var(--border); margin: 5px 0;">
+
             <!-- Фильтры и геометрия -->
             <div class="control-group">
                 <label>Скорость воспроизведения видео: <span id="valSpeed">1.0x</span></label>
@@ -298,98 +347,109 @@
 
             <div class="checkbox-row">
                 <label class="checkbox-group">
-                    <input type="checkbox" id="checkFlip"> Зеркально (горизонталь)
+                    <input type="checkbox" id="checkFlip"> Зеркально
                 </label>
                 <label class="checkbox-group">
                     <input type="checkbox" id="checkVhs"> VHS полосы
                 </label>
-                <label class="checkbox-group" style="color: #82b1ff; font-weight: bold;">
-                    <input type="checkbox" id="checkHandheld"> Ручная камера (Съемка с рук)
+                <label class="checkbox-group" style="color: #ff80ab;">
+                    <input type="checkbox" id="checkTv"> Рамка ТВ
                 </label>
-                <label class="checkbox-group" style="color: #64ffda; font-weight: bold;">
-                    <input type="checkbox" id="checkAudio"> Искажение звука / Тон
+                <label class="checkbox-group" style="color: #ea80fc;">
+                    <input type="checkbox" id="checkScratch"> Царапины/Пыль
                 </label>
-                <label class="checkbox-group" style="color: #ffb74d; font-weight: bold;">
-                    <input type="checkbox" id="checkPanasonic"> Камера Panasonic (Ретро)
+                <label class="checkbox-group" style="color: #b388ff;">
+                    <input type="checkbox" id="checkDrift"> Живой дрейф (Рандом)
+                </label>
+                <label class="checkbox-group" style="color: #82b1ff;">
+                    <input type="checkbox" id="checkHandheld"> Ручная камера
+                </label>
+                <label class="checkbox-group" style="color: #64ffda;">
+                    <input type="checkbox" id="checkAudio"> Питч / Эхо звука
+                </label>
+                <label class="checkbox-group" style="color: #ffb74d;">
+                    <input type="checkbox" id="checkPanasonic"> Камера Panasonic
                 </label>
                 <label class="checkbox-group" style="color: var(--accent); font-weight: bold;">
-                    <input type="checkbox" id="checkCartoon"> Мультик (контуры и заливка)
+                    <input type="checkbox" id="checkCartoon"> Мультик (Canvas)
                 </label>
             </div>
 
-            <!-- Дополнительная панель настроек ручной камеры -->
-            <div id="handheldPanel" class="handheld-panel">
-                <div style="font-size: 0.75rem; color: #82b1ff; font-weight: bold;">Имитация съемки с рук (живое движение кадра)</div>
-                
+            <!-- Панель: Живой дрейф (Рандомизатор) -->
+            <div id="driftPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #b388ff; font-weight: bold;">Живой дрейф параметров (анти-бот)</div>
                 <div class="control-group">
-                    <label>Сила движения (амплитуда): <span id="valShakeAmp">6</span>%</label>
+                    <label>Интенсивность дрейфа: <span id="valDrift">3</span>%</label>
+                    <input type="range" id="rangeDrift" min="0" max="15" step="1" value="3">
+                </div>
+            </div>
+
+            <!-- Панель: Ручная камера -->
+            <div id="handheldPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #82b1ff; font-weight: bold;">Имитация съемки с рук</div>
+                <div class="control-group">
+                    <label>Сила движения: <span id="valShakeAmp">6</span>%</label>
                     <input type="range" id="rangeShakeAmp" min="1" max="30" step="1" value="6">
                 </div>
-
                 <div class="control-group">
                     <label>Скорость покачивания: <span id="valShakeSpeed">1.0</span>x</label>
                     <input type="range" id="rangeShakeSpeed" min="0.2" max="4.0" step="0.1" value="1.0">
                 </div>
             </div>
 
-            <!-- Дополнительная панель настроек звука -->
-            <div id="audioPanel" class="audio-panel">
-                <div style="font-size: 0.75rem; color: #64ffda; font-weight: bold;">Настройка высоты тона и искажения звука</div>
-                
+            <!-- Панель: Звук и Эхо -->
+            <div id="audioPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #64ffda; font-weight: bold;">Настройка тона и эффекта Эхо (Delay)</div>
                 <div class="control-group">
                     <label>Высота тона (Питч): <span id="valPitch">1.0</span>x</label>
                     <input type="range" id="rangePitch" min="0.5" max="2.0" step="0.05" value="1.0">
                 </div>
-
                 <div class="control-group">
-                    <label>Громкость звуковой дорожки: <span id="valVolume">100</span>%</label>
+                    <label>Эхо (Задержка): <span id="valDelay">0</span>%</label>
+                    <input type="range" id="rangeDelay" min="0" max="100" step="1" value="0">
+                </div>
+                <div class="control-group">
+                    <label>Громкость: <span id="valVolume">100</span>%</label>
                     <input type="range" id="rangeVolume" min="0" max="200" step="1" value="100">
                 </div>
             </div>
 
-            <!-- Дополнительная панель настроек Panasonic -->
-            <div id="panasonicPanel" class="panasonic-panel">
+            <!-- Панель: Panasonic -->
+            <div id="panasonicPanel" class="sub-panel">
                 <div style="font-size: 0.75rem; color: #ffb74d; font-weight: bold;">Эффекты старой DV/VHS камеры</div>
-                
                 <div class="control-group">
-                    <label>Зернистость пленки (шум): <span id="valNoise">25</span>%</label>
+                    <label>Зернистость (шум): <span id="valNoise">25</span>%</label>
                     <input type="range" id="rangeNoise" min="0" max="80" step="1" value="25">
                 </div>
-
                 <div class="control-group">
-                    <label>Эффект сепии / Теплый тон: <span id="valSepia">30</span>%</label>
+                    <label>Сепия / Теплый тон: <span id="valSepia">30</span>%</label>
                     <input type="range" id="rangeSepia" min="0" max="100" step="1" value="30">
                 </div>
-
                 <div class="control-group">
-                    <label>Выцветание / Размытость цвета: <span id="valBleach">15</span>%</label>
+                    <label>Выцветание цвета: <span id="valBleach">15</span>%</label>
                     <input type="range" id="rangeBleach" min="0" max="100" step="1" value="15">
                 </div>
             </div>
 
-            <!-- Дополнительная панель настроек мультика -->
-            <div id="cartoonPanel" class="cartoon-panel">
+            <!-- Панель: Мультик -->
+            <div id="cartoonPanel" class="sub-panel">
                 <div class="row" style="justify-content: space-between;">
                     <button class="btn-small" onclick="togglePlayPause()">Пауза / Старт видео</button>
                     <span style="font-size: 0.75rem; color: #888;">Режим отрисовки Canvas</span>
                 </div>
                 <div id="cartoonWarn" class="status-warn"></div>
-
                 <div class="control-group">
-                    <label>Уровни цвета (плоскость заливки): <span id="valLevels">5</span></label>
+                    <label>Уровни цвета (заливка): <span id="valLevels">5</span></label>
                     <input type="range" id="rangeLevels" min="2" max="16" step="1" value="5">
                 </div>
-
                 <div class="control-group">
-                    <label>Порог черных контуров: <span id="valEdge">45</span></label>
+                    <label>Порог контуров: <span id="valEdge">45</span></label>
                     <input type="range" id="rangeEdge" min="15" max="150" step="1" value="45">
                 </div>
-
                 <div class="control-group">
                     <label>Сдвиг оттенка (Hue): <span id="valHue">0°</span></label>
                     <input type="range" id="rangeHue" min="0" max="360" step="1" value="0">
                 </div>
-
                 <div class="control-group">
                     <label>Насыщенность рисунка: <span id="valSat">130%</span></label>
                     <input type="range" id="rangeSat" min="50" max="250" step="1" value="130">
@@ -405,6 +465,8 @@
         const iframe = document.getElementById('iframePlayer');
         const vhsOverlay = document.getElementById('vhsOverlay');
         const panasonicOverlay = document.getElementById('panasonicOverlay');
+        const scratchOverlay = document.getElementById('scratchOverlay');
+        const tvFrame = document.getElementById('tvFrame');
         const modeIndicator = document.getElementById('modeIndicator');
 
         const fileInput = document.getElementById('fileInput');
@@ -416,19 +478,25 @@
         const sectionIframe = document.getElementById('sectionIframe');
         const tabs = document.querySelectorAll('.tab');
 
-        // Элементы функции "Ручная камера"
+        // Чекбоксы и панели
+        const checkDrift = document.getElementById('checkDrift');
+        const driftPanel = document.getElementById('driftPanel');
+        const rangeDrift = document.getElementById('rangeDrift');
+
+        const checkScratch = document.getElementById('checkScratch');
+        const checkTv = document.getElementById('checkTv');
+
         const checkHandheld = document.getElementById('checkHandheld');
         const handheldPanel = document.getElementById('handheldPanel');
         const rangeShakeAmp = document.getElementById('rangeShakeAmp');
         const rangeShakeSpeed = document.getElementById('rangeShakeSpeed');
 
-        // Элементы функции "Звук / Питч"
         const checkAudio = document.getElementById('checkAudio');
         const audioPanel = document.getElementById('audioPanel');
         const rangePitch = document.getElementById('rangePitch');
+        const rangeDelay = document.getElementById('rangeDelay');
         const rangeVolume = document.getElementById('rangeVolume');
 
-        // Элементы функции "Мультик"
         const checkCartoon = document.getElementById('checkCartoon');
         const cartoonPanel = document.getElementById('cartoonPanel');
         const cartoonWarn = document.getElementById('cartoonWarn');
@@ -437,7 +505,6 @@
         const rangeHue = document.getElementById('rangeHue');
         const rangeSat = document.getElementById('rangeSat');
 
-        // Элементы функции "Panasonic"
         const checkPanasonic = document.getElementById('checkPanasonic');
         const panasonicPanel = document.getElementById('panasonicPanel');
         const rangeNoise = document.getElementById('rangeNoise');
@@ -449,10 +516,12 @@
         let handheldFrameId = null;
         let handheldStartTime = performance.now();
 
-        // Инициализация Web Audio API для изменения тона звука
+        // Web Audio API контекст и узлы
         let audioCtx = null;
         let sourceNode = null;
         let gainNode = null;
+        let delayNode = null;
+        let feedbackNode = null;
         let isAudioInitialized = false;
 
         function initAudioContext() {
@@ -461,11 +530,94 @@
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 sourceNode = audioCtx.createMediaElementSource(video);
                 gainNode = audioCtx.createGain();
+                
+                delayNode = audioCtx.createDelay(1.0);
+                feedbackNode = audioCtx.createGain();
+                feedbackNode.gain.value = 0.3;
+
+                // Подключение цепи эхо
                 sourceNode.connect(gainNode);
                 gainNode.connect(audioCtx.destination);
+
+                // Эхо ветка
+                sourceNode.connect(delayNode);
+                delayNode.connect(feedbackNode);
+                feedbackNode.connect(delayNode);
+                delayNode.connect(gainNode);
+
                 isAudioInitialized = true;
             } catch (e) {
                 console.log('Web Audio API init error:', e);
+            }
+        }
+
+        // Рекордер экрана/видео
+        let mediaRecorder = null;
+        let recordedChunks = [];
+        const recBtn = document.getElementById('recBtn');
+        const recStatus = document.getElementById('recStatus');
+
+        function toggleRecording() {
+            if (!mediaRecorder || mediaRecorder.state === 'inactive') {
+                startRecording();
+            } else {
+                stopRecording();
+            }
+        }
+
+        function startRecording() {
+            recordedChunks = [];
+            const wrapper = document.getElementById('videoWrapper');
+            
+            // Захватываем поток с обертки (включая канвас/видео и оверлеи)
+            let stream;
+            try {
+                const targetCanvas = checkCartoon.checked ? canvas : (video.captureStream ? video.captureStream() : null);
+                // Если поддерживается захват элемента
+                if (wrapper.captureStream) {
+                    stream = wrapper.captureStream();
+                } else if (canvas.captureStream && checkCartoon.checked) {
+                    stream = canvas.captureStream();
+                } else {
+                    alert('Запись экрана не поддерживается вашим браузером.');
+                    return;
+                }
+
+                // Добавляем аудиодорожку, если аудио контекст активен
+                if (isAudioInitialized && audioCtx) {
+                    const dest = audioCtx.createMediaStreamDestination();
+                    gainNode.connect(dest);
+                    if (dest.stream.getAudioTracks().length > 0) {
+                        stream.addTrack(dest.stream.getAudioTracks()[0]);
+                    }
+                }
+
+                mediaRecorder = new MediaRecorder(stream, { mimeType: 'video/webm;codecs=vp9' });
+                mediaRecorder.ondataavailable = e => { if (e.data.size > 0) recordedChunks.push(e.data); };
+                mediaRecorder.onstop = () => {
+                    const blob = new Blob(recordedChunks, { type: 'video/webm' });
+                    const url = URL.createObjectURL(blob);
+                    const a = document.createElement('a');
+                    a.href = url;
+                    a.download = 'studio-export.webm';
+                    a.click();
+                    recStatus.textContent = 'Файл сохранен!';
+                    recBtn.classList.remove('recording');
+                    recBtn.textContent = '🔴 Запись и скачивание (.webm)';
+                };
+
+                mediaRecorder.start();
+                recBtn.classList.add('recording');
+                recBtn.textContent = '⏹ Стоп и скачать';
+                recStatus.textContent = 'Идет запись...';
+            } catch (err) {
+                alert('Ошибка инициализации записи: ' + err.message);
+            }
+        }
+
+        function stopRecording() {
+            if (mediaRecorder && mediaRecorder.state === 'recording') {
+                mediaRecorder.stop();
             }
         }
 
@@ -559,7 +711,6 @@
             else video.pause();
         }
 
-        // Элементы управления фильтрами
         const rangeSpeed = document.getElementById('rangeSpeed');
         const rangeContrast = document.getElementById('rangeContrast');
         const rangeBrightness = document.getElementById('rangeBrightness');
@@ -585,11 +736,19 @@
         }
 
         function getBaseTransform(offsetX = 0, offsetY = 0, extraAngle = 0, extraScale = 1) {
+            let driftX = 0, driftY = 0, driftContrast = 0;
+            if (checkDrift.checked) {
+                const time = performance.now() * 0.002;
+                const amp = parseInt(rangeDrift.value, 10);
+                driftX = Math.sin(time * 1.5) * amp;
+                driftY = Math.cos(time * 1.2) * amp;
+            }
+
             const baseZoom = (rangeZoom.value / 100) * extraScale;
             const rotate = parseFloat(rangeRotate.value) + extraAngle;
             const scaleX = checkFlip.checked ? -baseZoom : baseZoom;
             const scaleY = baseZoom;
-            return `translate(${offsetX.toFixed(2)}px, ${offsetY.toFixed(2)}px) rotate(${rotate.toFixed(2)}deg) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+            return `translate(${(offsetX + driftX).toFixed(2)}px, ${(offsetY + driftY).toFixed(2)}px) rotate(${rotate.toFixed(2)}deg) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
         }
 
         function applyTransformToElements(transformStr) {
@@ -600,10 +759,17 @@
 
         function updateVideoStyles() {
             const speed = rangeSpeed.value;
-            const contrast = rangeContrast.value;
-            const brightness = rangeBrightness.value;
+            let contrast = parseInt(rangeContrast.value, 10);
+            let brightness = parseInt(rangeBrightness.value, 10);
 
-            // Управление скоростью / питчем
+            // Живой дрейф контраста и яркости
+            if (checkDrift.checked) {
+                const t = performance.now() * 0.003;
+                const dAmp = parseInt(rangeDrift.value, 10);
+                contrast += Math.sin(t * 2) * dAmp;
+                brightness += Math.cos(t * 1.7) * dAmp;
+            }
+
             if (checkAudio.checked) {
                 const pitch = parseFloat(rangePitch.value);
                 video.playbackRate = pitch;
@@ -613,34 +779,34 @@
                 valSpeed.textContent = speed + 'x';
             }
 
-            // Управление громкостью
             const vol = parseInt(rangeVolume.value, 10) / 100;
             if (gainNode) {
                 gainNode.gain.value = vol;
+                if (delayNode) {
+                    const delayVal = parseInt(rangeDelay.value, 10) / 100 * 0.4; // до 0.4 сек эхо
+                    delayNode.delayTime.value = delayVal;
+                }
             } else {
                 video.volume = Math.min(1, vol);
             }
 
-            valContrast.textContent = contrast + '%';
-            valBrightness.textContent = brightness + '%';
+            valContrast.textContent = Math.round(contrast) + '%';
+            valBrightness.textContent = Math.round(brightness) + '%';
             valZoom.textContent = rangeZoom.value + '%';
             valRotate.textContent = rangeRotate.value + '°';
 
-            // Метки ручной камеры
+            document.getElementById('valDrift').textContent = rangeDrift.value;
             document.getElementById('valShakeAmp').textContent = rangeShakeAmp.value;
             document.getElementById('valShakeSpeed').textContent = parseFloat(rangeShakeSpeed.value).toFixed(1);
-
-            // Метки звука
             document.getElementById('valPitch').textContent = rangePitch.value;
+            document.getElementById('valDelay').textContent = rangeDelay.value;
             document.getElementById('valVolume').textContent = rangeVolume.value;
 
-            // Метки мультика
             document.getElementById('valLevels').textContent = rangeLevels.value;
             document.getElementById('valEdge').textContent = rangeEdge.value;
             document.getElementById('valHue').textContent = rangeHue.value + '°';
             document.getElementById('valSat').textContent = rangeSat.value + '%';
 
-            // Метки Panasonic
             document.getElementById('valNoise').textContent = rangeNoise.value;
             document.getElementById('valSepia').textContent = rangeSepia.value;
             document.getElementById('valBleach').textContent = rangeBleach.value;
@@ -656,35 +822,30 @@
             canvas.style.filter = filterStr;
             iframe.style.filter = filterStr;
 
-            // Если ручная камера выключена, применяем статическую трансформацию сразу
-            if (!checkHandheld.checked) {
+            if (!checkHandheld.checked && !checkDrift.checked) {
                 applyTransformToElements(getBaseTransform(0, 0, 0, 1));
             }
         }
 
-        // Цикл анимации эффекта "Ручная камера"
         function startHandheldLoop() {
             if (handheldFrameId) cancelAnimationFrame(handheldFrameId);
             const animateHandheld = (now) => {
-                if (!checkHandheld.checked) return;
+                if (!checkHandheld.checked && !checkDrift.checked) return;
 
                 const elapsed = (now - handheldStartTime) / 1000;
                 const spd = parseFloat(rangeShakeSpeed.value);
                 const ampPercent = parseFloat(rangeShakeAmp.value);
 
-                // Комбинация волн разной частоты для естественного человеческого покачивания рук
                 const t = elapsed * spd;
-                const waveX = Math.sin(t * 1.1) * 0.6 + Math.sin(t * 2.7 + 1.3) * 0.3 + Math.cos(t * 4.3) * 0.1;
-                const waveY = Math.cos(t * 0.9 + 0.5) * 0.6 + Math.sin(t * 2.3 + 2.1) * 0.3 + Math.sin(t * 3.9) * 0.1;
-                const waveRot = Math.sin(t * 0.8 + 0.7) * 0.7 + Math.cos(t * 2.1) * 0.3;
+                const waveX = Math.sin(t * 1.1) * 0.6 + Math.sin(t * 2.7 + 1.3) * 0.3;
+                const waveY = Math.cos(t * 0.9 + 0.5) * 0.6 + Math.sin(t * 2.3 + 2.1) * 0.3;
+                const waveRot = Math.sin(t * 0.8 + 0.7) * 0.7;
 
-                // Смещение в пикселях пропорционально размеру окна
-                const maxPx = ampPercent * 0.9;
+                const maxPx = checkHandheld.checked ? ampPercent * 0.9 : 0;
                 const offsetX = waveX * maxPx;
                 const offsetY = waveY * maxPx;
-                const extraAngle = waveRot * (ampPercent * 0.08);
+                const extraAngle = checkHandheld.checked ? waveRot * (ampPercent * 0.08) : 0;
 
-                // Небольшой автоматический дозум, чтобы при движении не появлялись пустые черные края
                 const autoCropScale = 1 + (ampPercent * 0.008);
 
                 applyTransformToElements(getBaseTransform(offsetX, offsetY, extraAngle, autoCropScale));
@@ -693,49 +854,49 @@
             handheldFrameId = requestAnimationFrame(animateHandheld);
         }
 
-        [rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate, rangeShakeAmp, rangeShakeSpeed, rangePitch, rangeVolume, rangeLevels, rangeEdge, rangeHue, rangeSat, rangeNoise, rangeSepia, rangeBleach].forEach(el => {
+        [rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate, rangeDrift, rangeShakeAmp, rangeShakeSpeed, rangePitch, rangeDelay, rangeVolume, rangeLevels, rangeEdge, rangeHue, rangeSat, rangeNoise, rangeSepia, rangeBleach].forEach(el => {
             el.addEventListener('input', updateVideoStyles);
         });
 
         checkFlip.addEventListener('change', updateVideoStyles);
+        checkVhs.addEventListener('change', () => vhsOverlay.classList.toggle('active', checkVhs.checked));
+        checkScratch.addEventListener('change', () => scratchOverlay.classList.toggle('active', checkScratch.checked));
+        checkTv.addEventListener('change', () => tvFrame.classList.toggle('active', checkTv.checked));
 
-        checkVhs.addEventListener('change', function() {
-            vhsOverlay.classList.toggle('active', this.checked);
+        checkDrift.addEventListener('change', () => {
+            driftPanel.classList.toggle('active', checkDrift.checked);
+            if (checkDrift.checked && !handheldFrameId) startHandheldLoop();
+            updateVideoStyles();
         });
 
-        checkHandheld.addEventListener('change', function() {
-            handheldPanel.classList.toggle('active', this.checked);
-            if (this.checked) {
+        checkHandheld.addEventListener('change', () => {
+            handheldPanel.classList.toggle('active', checkHandheld.checked);
+            if (checkHandheld.checked) {
                 handheldStartTime = performance.now();
                 startHandheldLoop();
-            } else {
-                if (handheldFrameId) {
-                    cancelAnimationFrame(handheldFrameId);
-                    handheldFrameId = null;
-                }
+            } else if (!checkDrift.checked) {
+                if (handheldFrameId) { cancelAnimationFrame(handheldFrameId); handheldFrameId = null; }
                 updateVideoStyles();
             }
         });
 
-        checkAudio.addEventListener('change', function() {
-            audioPanel.classList.toggle('active', this.checked);
-            if (this.checked) {
+        checkAudio.addEventListener('change', () => {
+            audioPanel.classList.toggle('active', checkAudio.checked);
+            if (checkAudio.checked) {
                 initAudioContext();
-                if (audioCtx && audioCtx.state === 'suspended') {
-                    audioCtx.resume();
-                }
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
             }
             updateVideoStyles();
         });
 
-        checkPanasonic.addEventListener('change', function() {
-            panasonicPanel.classList.toggle('active', this.checked);
-            panasonicOverlay.classList.toggle('active', this.checked);
+        checkPanasonic.addEventListener('change', () => {
+            panasonicPanel.classList.toggle('active', checkPanasonic.checked);
+            panasonicOverlay.classList.toggle('active', checkPanasonic.checked);
             updateVideoStyles();
         });
 
-        checkCartoon.addEventListener('change', function() {
-            if (this.checked && currentMode === 'url' && video.src && !video.crossOrigin) {
+        checkCartoon.addEventListener('change', () => {
+            if (checkCartoon.checked && currentMode === 'url' && video.src && !video.crossOrigin) {
                 const currentTime = video.currentTime;
                 video.crossOrigin = 'anonymous';
                 video.load();
@@ -746,18 +907,14 @@
         });
 
         video.addEventListener('play', () => {
-            if (audioCtx && audioCtx.state === 'suspended') {
-                audioCtx.resume();
-            }
+            if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
         });
 
         video.addEventListener('loadedmetadata', () => {
             const scale = Math.min(1, 720 / (video.videoWidth || 720));
             canvas.width = Math.floor((video.videoWidth || 720) * scale);
             canvas.height = Math.floor((video.videoHeight || 1280) * scale);
-            if (checkCartoon.checked) {
-                drawCartoonSingleFrame();
-            }
+            if (checkCartoon.checked) drawCartoonSingleFrame();
         });
 
         function startCartoonLoop() {
