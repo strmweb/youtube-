@@ -31,18 +31,19 @@
             width: 100%;
             justify-content: center;
         }
+        /* Чёрный блок вокруг окна фильма без лишних надписей */
         .player-box {
-            background: var(--panel-bg);
+            background: #000000;
             padding: 15px;
             border-radius: 12px;
-            border: 1px solid var(--border);
+            border: 1px solid #181818;
             display: flex;
             flex-direction: column;
             align-items: center;
             position: relative;
             overflow: hidden;
             width: 320px;
-            box-shadow: 0 4px 20px rgba(0,0,0,0.5);
+            box-shadow: 0 4px 20px rgba(0,0,0,0.75);
         }
         /* Окно формата Shorts 9:16 */
         .video-wrapper {
@@ -121,6 +122,60 @@
         }
         .tv-frame.active { opacity: 1; }
 
+        /* Перебивка / сбой потока */
+        .break-overlay {
+            position: absolute;
+            top: 0; left: 0; width: 100%; height: 100%;
+            pointer-events: none;
+            background: repeating-linear-gradient(
+                90deg,
+                rgba(255,255,255,0.08) 0px,
+                rgba(0,0,0,0.85) 3px,
+                rgba(187,134,252,0.18) 6px,
+                rgba(0,0,0,0.9) 9px
+            );
+            opacity: 0;
+            z-index: 8;
+        }
+        .break-overlay.active { opacity: 1; }
+
+        /* Отдельный блок управления воспроизведением и моментом фильма */
+        .transport-box {
+            background: #242429;
+            border: 1px solid #363640;
+            border-radius: 10px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            gap: 8px;
+        }
+        .transport-top {
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            flex-wrap: wrap;
+        }
+        .time-readout {
+            font-variant-numeric: tabular-nums;
+            font-size: 0.85rem;
+            color: var(--accent);
+            font-weight: 600;
+        }
+
+        /* Блок сохранения и загрузки пресета настроек */
+        .preset-box {
+            background: #23232a;
+            border: 1px solid #373744;
+            border-radius: 10px;
+            padding: 10px 12px;
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+            align-items: center;
+            justify-content: space-between;
+        }
+
         .controls-box {
             background: var(--panel-bg);
             padding: 20px;
@@ -190,9 +245,9 @@
             background: #333;
             color: var(--text);
             border: 1px solid #444;
-            padding: 2px 8px;
+            padding: 4px 9px;
             border-radius: 4px;
-            font-size: 0.75rem;
+            font-size: 0.78rem;
             cursor: pointer;
         }
         .btn-small:hover { background: #444; }
@@ -256,7 +311,7 @@
     <h1>Видеостудия и Веб-Фрейм</h1>
 
     <div class="container">
-        <!-- Превью (Окно Shorts 9:16) -->
+        <!-- Чёрный блок вокруг окна Shorts 9:16 без лишних подписей -->
         <div class="player-box">
             <div class="video-wrapper" id="videoWrapper">
                 <video id="videoPlayer" controls playsinline></video>
@@ -266,13 +321,23 @@
                 <div class="panasonic-overlay" id="panasonicOverlay"></div>
                 <div class="scratch-overlay" id="scratchOverlay"></div>
                 <div class="tv-frame" id="tvFrame"></div>
+                <div class="break-overlay" id="breakOverlay"></div>
             </div>
-            <p id="modeIndicator" style="font-size: 0.75rem; color: #777; margin-top: 10px;">Окно Shorts (9:16) • Оригинал внутри</p>
         </div>
 
         <!-- Управление -->
         <div class="controls-box">
-            <!-- Выбор источника -->
+            <!-- Сохранение и загрузка настроек в файл -->
+            <div class="preset-box">
+                <div class="row" style="gap: 8px; flex-wrap: wrap;">
+                    <button class="btn-small" onclick="exportSettingsFile()">💾 Сохранить настройки в файл</button>
+                    <button class="btn-small" onclick="document.getElementById('presetFileInput').click()">📂 Загрузить настройки из файла</button>
+                    <input type="file" id="presetFileInput" accept=".json,application/json" style="display: none;">
+                </div>
+                <span id="presetStatus" style="font-size: 0.75rem; color: #9e9e9e;">Настройки сохраняются при смене фильма</span>
+            </div>
+
+            <!-- Выбор источника (при смене фильма текущие настройки сохраняются) -->
             <div class="tabs">
                 <div class="tab active" onclick="switchMode('file')">Локальный файл</div>
                 <div class="tab" onclick="switchMode('url')">Прямая ссылка (URL)</div>
@@ -281,13 +346,19 @@
 
             <!-- Блок 1: Файл -->
             <div id="sectionFile" class="control-group">
-                <label>Выберите файл с устройства:</label>
+                <label>
+                    <span>Выберите любой фильм с устройства (настройки останутся):</span>
+                    <button class="btn-small" onclick="clearMediaKeepSettings()">🔄 Сменить видео</button>
+                </label>
                 <input type="file" id="fileInput" accept="video/*">
             </div>
 
             <!-- Блок 2: URL видео -->
             <div id="sectionUrl" class="control-group" style="display: none;">
-                <label>Прямая ссылка на видео (.mp4 / поток):</label>
+                <label>
+                    <span>Прямая ссылка на другой фильм (.mp4 / поток):</span>
+                    <button class="btn-small" onclick="clearMediaKeepSettings()">🔄 Очистить поле</button>
+                </label>
                 <div class="row">
                     <input type="text" id="urlInput" placeholder="https://example.com/video.mp4">
                     <button class="btn" onclick="loadUrl()">Загрузить</button>
@@ -300,6 +371,25 @@
                 <div class="row">
                     <input type="text" id="iframeInput" placeholder="https://example.com">
                     <button class="btn" onclick="loadIframe()">Открыть</button>
+                </div>
+            </div>
+
+            <!-- Отдельный блок управления воспроизведением, перемоткой и моментом фильма -->
+            <div class="transport-box" id="transportBox">
+                <div class="transport-top">
+                    <div class="row" style="gap: 6px;">
+                        <button class="btn-small" id="btnTransportPlay" onclick="togglePlayPause()">▶ Старт / Пауза</button>
+                        <button class="btn-small" onclick="seekRelative(-10)">⏪ -10с</button>
+                        <button class="btn-small" onclick="seekRelative(10)">+10с ⏩</button>
+                    </div>
+                    <span class="time-readout" id="timeReadout">00:00 / 00:00</span>
+                </div>
+                <div class="control-group" style="gap: 3px;">
+                    <label style="font-size: 0.75rem;">
+                        <span>Позиция в фильме (включить с любого момента):</span>
+                        <span id="timePercentLabel">0%</span>
+                    </label>
+                    <input type="range" id="seekBar" min="0" max="1000" step="1" value="0">
                 </div>
             </div>
 
@@ -364,8 +454,14 @@
                 <label class="checkbox-group" style="color: #82b1ff;">
                     <input type="checkbox" id="checkHandheld"> Ручная камера
                 </label>
+                <label class="checkbox-group" style="color: #ffd180;">
+                    <input type="checkbox" id="checkBreak"> Перебивки потока
+                </label>
                 <label class="checkbox-group" style="color: #64ffda;">
                     <input type="checkbox" id="checkAudio"> Питч / Эхо звука
+                </label>
+                <label class="checkbox-group" style="color: #80d8ff;">
+                    <input type="checkbox" id="checkEqBreath"> Фильтр АЧХ / Дыхание тона
                 </label>
                 <label class="checkbox-group" style="color: #ffb74d;">
                     <input type="checkbox" id="checkPanasonic"> Камера Panasonic
@@ -373,6 +469,32 @@
                 <label class="checkbox-group" style="color: var(--accent); font-weight: bold;">
                     <input type="checkbox" id="checkCartoon"> Мультик (Canvas)
                 </label>
+            </div>
+
+            <!-- Панель: Перебивки потока -->
+            <div id="breakPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #ffd180; font-weight: bold;">Периодические перебивки для разрыва длинного потока</div>
+                <div class="control-group">
+                    <label>Интервал перебивки (сек): <span id="valBreakInterval">25</span>с</label>
+                    <input type="range" id="rangeBreakInterval" min="5" max="120" step="5" value="25">
+                </div>
+                <div class="control-group">
+                    <label>Длительность сбоя (мс): <span id="valBreakDuration">220</span>мс</label>
+                    <input type="range" id="rangeBreakDuration" min="80" max="800" step="20" value="220">
+                </div>
+            </div>
+
+            <!-- Панель: Фильтр АЧХ и дыхание тона -->
+            <div id="eqBreathPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #80d8ff; font-weight: bold;">Частотный фильтр (Bandpass) и плавное дыхание тона</div>
+                <div class="control-group">
+                    <label>Центр фильтра АЧХ (Гц): <span id="valEqFreq">1100</span> Гц</label>
+                    <input type="range" id="rangeEqFreq" min="250" max="4500" step="50" value="1100">
+                </div>
+                <div class="control-group">
+                    <label>Глубина дыхания тона: <span id="valBreathAmp">8</span>%</label>
+                    <input type="range" id="rangeBreathAmp" min="0" max="25" step="1" value="8">
+                </div>
             </div>
 
             <!-- Панель: Живой дрейф (Рандомизатор) -->
@@ -467,18 +589,36 @@
         const panasonicOverlay = document.getElementById('panasonicOverlay');
         const scratchOverlay = document.getElementById('scratchOverlay');
         const tvFrame = document.getElementById('tvFrame');
-        const modeIndicator = document.getElementById('modeIndicator');
+        const breakOverlay = document.getElementById('breakOverlay');
 
         const fileInput = document.getElementById('fileInput');
         const urlInput = document.getElementById('urlInput');
         const iframeInput = document.getElementById('iframeInput');
+        const presetFileInput = document.getElementById('presetFileInput');
+        const presetStatus = document.getElementById('presetStatus');
 
         const sectionFile = document.getElementById('sectionFile');
         const sectionUrl = document.getElementById('sectionUrl');
         const sectionIframe = document.getElementById('sectionIframe');
         const tabs = document.querySelectorAll('.tab');
 
+        // Элементы отдельного блока воспроизведения и позиции фильма
+        const seekBar = document.getElementById('seekBar');
+        const timeReadout = document.getElementById('timeReadout');
+        const timePercentLabel = document.getElementById('timePercentLabel');
+        let isSeeking = false;
+
         // Чекбоксы и панели
+        const checkBreak = document.getElementById('checkBreak');
+        const breakPanel = document.getElementById('breakPanel');
+        const rangeBreakInterval = document.getElementById('rangeBreakInterval');
+        const rangeBreakDuration = document.getElementById('rangeBreakDuration');
+
+        const checkEqBreath = document.getElementById('checkEqBreath');
+        const eqBreathPanel = document.getElementById('eqBreathPanel');
+        const rangeEqFreq = document.getElementById('rangeEqFreq');
+        const rangeBreathAmp = document.getElementById('rangeBreathAmp');
+
         const checkDrift = document.getElementById('checkDrift');
         const driftPanel = document.getElementById('driftPanel');
         const rangeDrift = document.getElementById('rangeDrift');
@@ -512,9 +652,160 @@
         const rangeBleach = document.getElementById('rangeBleach');
 
         let currentMode = 'file';
+        let currentObjectUrl = null;
         let animFrameId = null;
         let handheldFrameId = null;
         let handheldStartTime = performance.now();
+        let breakTimerId = null;
+        let breakHideTimerId = null;
+        let breathTimerId = null;
+
+        // Список всех элементов настроек для сохранения/восстановления пресета
+        const SETTING_IDS = [
+            'rangeSpeed', 'rangeContrast', 'rangeBrightness', 'rangeZoom', 'rangeRotate',
+            'rangeBreakInterval', 'rangeBreakDuration', 'rangeEqFreq', 'rangeBreathAmp',
+            'rangeDrift', 'rangeShakeAmp', 'rangeShakeSpeed', 'rangePitch', 'rangeDelay', 'rangeVolume',
+            'rangeLevels', 'rangeEdge', 'rangeHue', 'rangeSat', 'rangeNoise', 'rangeSepia', 'rangeBleach',
+            'checkFlip', 'checkVhs', 'checkTv', 'checkScratch', 'checkDrift',
+            'checkHandheld', 'checkBreak', 'checkAudio', 'checkEqBreath', 'checkPanasonic', 'checkCartoon'
+        ];
+
+        function exportSettingsFile() {
+            const settings = {
+                version: 1,
+                savedAt: new Date().toISOString(),
+                values: {}
+            };
+            SETTING_IDS.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el) return;
+                settings.values[id] = el.type === 'checkbox' ? el.checked : el.value;
+            });
+            const blob = new Blob([JSON.stringify(settings, null, 2)], { type: 'application/json' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'studio-preset.json';
+            a.click();
+            setTimeout(() => URL.revokeObjectURL(url), 1000);
+            presetStatus.textContent = 'Файл настроек сохранен!';
+            presetStatus.style.color = '#64ffda';
+        }
+
+        function applySettingsObject(settings) {
+            if (!settings || !settings.values) {
+                presetStatus.textContent = 'Неверный формат файла настроек';
+                presetStatus.style.color = '#ff6b6b';
+                return;
+            }
+            const vals = settings.values;
+
+            // Сначала восстанавливаем значения всех ползунков
+            SETTING_IDS.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el || !(id in vals)) return;
+                if (el.type !== 'checkbox') {
+                    el.value = vals[id];
+                }
+            });
+
+            // Затем применяем все чекбоксы и запускаем связанные режимы
+            SETTING_IDS.forEach(id => {
+                const el = document.getElementById(id);
+                if (!el || !(id in vals)) return;
+                if (el.type === 'checkbox') {
+                    el.checked = Boolean(vals[id]);
+                }
+            });
+
+            vhsOverlay.classList.toggle('active', checkVhs.checked);
+            scratchOverlay.classList.toggle('active', checkScratch.checked);
+            tvFrame.classList.toggle('active', checkTv.checked);
+
+            breakPanel.classList.toggle('active', checkBreak.checked);
+            if (checkBreak.checked) startBreakLoop();
+            else stopBreakLoop();
+
+            eqBreathPanel.classList.toggle('active', checkEqBreath.checked);
+            if (checkEqBreath.checked) {
+                initAudioContext();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                startBreathLoop();
+            } else if (breathTimerId) {
+                clearInterval(breathTimerId);
+                breathTimerId = null;
+            }
+
+            driftPanel.classList.toggle('active', checkDrift.checked);
+            handheldPanel.classList.toggle('active', checkHandheld.checked);
+            if (checkHandheld.checked || checkDrift.checked) {
+                handheldStartTime = performance.now();
+                startHandheldLoop();
+            } else if (handheldFrameId) {
+                cancelAnimationFrame(handheldFrameId);
+                handheldFrameId = null;
+            }
+
+            audioPanel.classList.toggle('active', checkAudio.checked);
+            if (checkAudio.checked) {
+                initAudioContext();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            }
+
+            panasonicPanel.classList.toggle('active', checkPanasonic.checked);
+            panasonicOverlay.classList.toggle('active', checkPanasonic.checked);
+
+            if (checkCartoon.checked && currentMode === 'url' && video.src && !video.crossOrigin) {
+                const currentTime = video.currentTime;
+                video.crossOrigin = 'anonymous';
+                video.load();
+                video.currentTime = currentTime;
+                video.play().catch(() => {});
+            }
+
+            updateDisplaySurface();
+            updateVideoStyles();
+            presetStatus.textContent = 'Настройки загружены из файла!';
+            presetStatus.style.color = '#bb86fc';
+        }
+
+        presetFileInput.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (!file) return;
+            const reader = new FileReader();
+            reader.onload = function(evt) {
+                try {
+                    const parsed = JSON.parse(evt.target.result);
+                    applySettingsObject(parsed);
+                } catch (err) {
+                    presetStatus.textContent = 'Ошибка чтения файла настроек';
+                    presetStatus.style.color = '#ff6b6b';
+                }
+            };
+            reader.readAsText(file);
+            presetFileInput.value = '';
+        });
+
+        // Смена / очистка источника видео без сброса настроек
+        function clearMediaKeepSettings() {
+            video.pause();
+            if (currentObjectUrl) {
+                URL.revokeObjectURL(currentObjectUrl);
+                currentObjectUrl = null;
+            }
+            video.removeAttribute('src');
+            video.load();
+            fileInput.value = '';
+            urlInput.value = '';
+            seekBar.value = 0;
+            timeReadout.textContent = '00:00 / 00:00';
+            timePercentLabel.textContent = '0%';
+            if (checkCartoon.checked) {
+                ctx.clearRect(0, 0, canvas.width, canvas.height);
+            }
+            presetStatus.textContent = 'Готово к загрузке нового фильма (настройки сохранены)';
+            presetStatus.style.color = '#9e9e9e';
+        }
 
         // Web Audio API контекст и узлы
         let audioCtx = null;
@@ -522,6 +813,9 @@
         let gainNode = null;
         let delayNode = null;
         let feedbackNode = null;
+        let filterNode = null;
+        let dryGainNode = null;
+        let wetFilterNode = null;
         let isAudioInitialized = false;
 
         function initAudioContext() {
@@ -530,16 +824,27 @@
                 audioCtx = new (window.AudioContext || window.webkitAudioContext)();
                 sourceNode = audioCtx.createMediaElementSource(video);
                 gainNode = audioCtx.createGain();
-                
+                dryGainNode = audioCtx.createGain();
+                wetFilterNode = audioCtx.createBiquadFilter();
+                wetFilterNode.type = 'bandpass';
+                wetFilterNode.frequency.value = parseFloat(rangeEqFreq.value);
+                wetFilterNode.Q.value = 1.2;
+                filterNode = audioCtx.createGain();
+                filterNode.gain.value = 0;
+
                 delayNode = audioCtx.createDelay(1.0);
                 feedbackNode = audioCtx.createGain();
                 feedbackNode.gain.value = 0.3;
 
-                // Подключение цепи эхо
-                sourceNode.connect(gainNode);
+                sourceNode.connect(dryGainNode);
+                dryGainNode.connect(gainNode);
+
+                sourceNode.connect(wetFilterNode);
+                wetFilterNode.connect(filterNode);
+                filterNode.connect(gainNode);
+
                 gainNode.connect(audioCtx.destination);
 
-                // Эхо ветка
                 sourceNode.connect(delayNode);
                 delayNode.connect(feedbackNode);
                 feedbackNode.connect(delayNode);
@@ -550,6 +855,67 @@
                 console.log('Web Audio API init error:', e);
             }
         }
+
+        function updateEqRouting() {
+            if (!isAudioInitialized || !wetFilterNode || !filterNode || !dryGainNode) return;
+            wetFilterNode.frequency.value = parseFloat(rangeEqFreq.value);
+            if (checkEqBreath.checked) {
+                filterNode.gain.value = 0.85;
+                dryGainNode.gain.value = 0.45;
+            } else {
+                filterNode.gain.value = 0;
+                dryGainNode.gain.value = 1;
+            }
+        }
+
+        function formatTime(sec) {
+            if (!isFinite(sec) || sec < 0) return '00:00';
+            const total = Math.floor(sec);
+            const mins = Math.floor(total / 60);
+            const rem = total % 60;
+            return `${String(mins).padStart(2, '0')}:${String(rem).padStart(2, '0')}`;
+        }
+
+        function syncTimeUI() {
+            const cur = video.currentTime || 0;
+            const dur = isFinite(video.duration) && video.duration > 0 ? video.duration : 0;
+            timeReadout.textContent = `${formatTime(cur)} / ${formatTime(dur)}`;
+            if (!isSeeking && dur > 0) {
+                const ratio = Math.max(0, Math.min(1, cur / dur));
+                seekBar.value = Math.round(ratio * 1000);
+                timePercentLabel.textContent = `${Math.round(ratio * 100)}%`;
+            } else if (!dur) {
+                timePercentLabel.textContent = '0%';
+            }
+        }
+
+        function seekRelative(deltaSec) {
+            if (!isFinite(video.duration) || video.duration <= 0) return;
+            video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + deltaSec));
+            syncTimeUI();
+        }
+
+        seekBar.addEventListener('input', () => {
+            isSeeking = true;
+            const pct = parseInt(seekBar.value, 10) / 10;
+            timePercentLabel.textContent = `${Math.round(pct)}%`;
+            if (isFinite(video.duration) && video.duration > 0) {
+                const targetTime = (parseInt(seekBar.value, 10) / 1000) * video.duration;
+                timeReadout.textContent = `${formatTime(targetTime)} / ${formatTime(video.duration)}`;
+            }
+        });
+
+        seekBar.addEventListener('change', () => {
+            if (isFinite(video.duration) && video.duration > 0) {
+                video.currentTime = (parseInt(seekBar.value, 10) / 1000) * video.duration;
+            }
+            isSeeking = false;
+            syncTimeUI();
+        });
+
+        video.addEventListener('timeupdate', syncTimeUI);
+        video.addEventListener('loadedmetadata', syncTimeUI);
+        video.addEventListener('durationchange', syncTimeUI);
 
         // Рекордер экрана/видео
         let mediaRecorder = null;
@@ -569,11 +935,8 @@
             recordedChunks = [];
             const wrapper = document.getElementById('videoWrapper');
             
-            // Захватываем поток с обертки (включая канвас/видео и оверлеи)
             let stream;
             try {
-                const targetCanvas = checkCartoon.checked ? canvas : (video.captureStream ? video.captureStream() : null);
-                // Если поддерживается захват элемента
                 if (wrapper.captureStream) {
                     stream = wrapper.captureStream();
                 } else if (canvas.captureStream && checkCartoon.checked) {
@@ -583,7 +946,6 @@
                     return;
                 }
 
-                // Добавляем аудиодорожку, если аудио контекст активен
                 if (isAudioInitialized && audioCtx) {
                     const dest = audioCtx.createMediaStreamDestination();
                     gainNode.connect(dest);
@@ -633,20 +995,17 @@
                 tabs[0].classList.add('active');
                 iframe.style.display = 'none';
                 updateDisplaySurface();
-                modeIndicator.textContent = "Окно Shorts (9:16) • Локальный файл";
             } else if (mode === 'url') {
                 sectionUrl.style.display = 'flex';
                 tabs[1].classList.add('active');
                 iframe.style.display = 'none';
                 updateDisplaySurface();
-                modeIndicator.textContent = "Окно Shorts (9:16) • Прямая ссылка";
             } else if (mode === 'iframe') {
                 sectionIframe.style.display = 'flex';
                 tabs[2].classList.add('active');
                 video.style.display = 'none';
                 canvas.style.display = 'none';
                 iframe.style.display = 'block';
-                modeIndicator.textContent = "Окно Shorts (9:16) • Сайт (Iframe)";
             }
         }
 
@@ -669,20 +1028,33 @@
             updateVideoStyles();
         }
 
+        // При загрузке любого нового локального файла все текущие настройки остаются активными
         fileInput.addEventListener('change', function(e) {
             const file = e.target.files[0];
             if (file) {
                 cartoonWarn.style.display = 'none';
+                if (currentObjectUrl) {
+                    URL.revokeObjectURL(currentObjectUrl);
+                }
+                currentObjectUrl = URL.createObjectURL(file);
                 video.removeAttribute('crossorigin');
-                video.src = URL.createObjectURL(file);
+                video.src = currentObjectUrl;
                 video.load();
+                updateDisplaySurface();
+                updateVideoStyles();
+                video.play().catch(() => {});
             }
         });
 
+        // При загрузке нового фильма по ссылке все текущие настройки остаются активными
         function loadUrl() {
             const url = urlInput.value.trim();
             if (url) {
                 cartoonWarn.style.display = 'none';
+                if (currentObjectUrl) {
+                    URL.revokeObjectURL(currentObjectUrl);
+                    currentObjectUrl = null;
+                }
                 if (checkCartoon.checked) {
                     video.crossOrigin = 'anonymous';
                 } else {
@@ -690,6 +1062,9 @@
                 }
                 video.src = url;
                 video.load();
+                updateDisplaySurface();
+                updateVideoStyles();
+                video.play().catch(() => {});
             }
         }
 
@@ -736,7 +1111,7 @@
         }
 
         function getBaseTransform(offsetX = 0, offsetY = 0, extraAngle = 0, extraScale = 1) {
-            let driftX = 0, driftY = 0, driftContrast = 0;
+            let driftX = 0, driftY = 0;
             if (checkDrift.checked) {
                 const time = performance.now() * 0.002;
                 const amp = parseInt(rangeDrift.value, 10);
@@ -758,11 +1133,10 @@
         }
 
         function updateVideoStyles() {
-            const speed = rangeSpeed.value;
+            const speed = parseFloat(rangeSpeed.value);
             let contrast = parseInt(rangeContrast.value, 10);
             let brightness = parseInt(rangeBrightness.value, 10);
 
-            // Живой дрейф контраста и яркости
             if (checkDrift.checked) {
                 const t = performance.now() * 0.003;
                 const dAmp = parseInt(rangeDrift.value, 10);
@@ -770,31 +1144,44 @@
                 brightness += Math.cos(t * 1.7) * dAmp;
             }
 
+            let breathFactor = 0;
+            if (checkEqBreath.checked) {
+                const breathAmp = parseInt(rangeBreathAmp.value, 10) / 100;
+                breathFactor = Math.sin(performance.now() * 0.0014) * breathAmp;
+            }
+
             if (checkAudio.checked) {
-                const pitch = parseFloat(rangePitch.value);
+                const pitch = Math.max(0.25, parseFloat(rangePitch.value) + breathFactor);
                 video.playbackRate = pitch;
                 valSpeed.textContent = pitch.toFixed(2) + 'x (Тон)';
             } else {
-                video.playbackRate = parseFloat(speed);
-                valSpeed.textContent = speed + 'x';
+                const effectiveSpeed = Math.max(0.25, speed + breathFactor);
+                video.playbackRate = effectiveSpeed;
+                valSpeed.textContent = effectiveSpeed.toFixed(2) + 'x';
             }
 
             const vol = parseInt(rangeVolume.value, 10) / 100;
             if (gainNode) {
                 gainNode.gain.value = vol;
                 if (delayNode) {
-                    const delayVal = parseInt(rangeDelay.value, 10) / 100 * 0.4; // до 0.4 сек эхо
+                    const delayVal = parseInt(rangeDelay.value, 10) / 100 * 0.4;
                     delayNode.delayTime.value = delayVal;
                 }
             } else {
                 video.volume = Math.min(1, vol);
             }
 
+            updateEqRouting();
+
             valContrast.textContent = Math.round(contrast) + '%';
             valBrightness.textContent = Math.round(brightness) + '%';
             valZoom.textContent = rangeZoom.value + '%';
             valRotate.textContent = rangeRotate.value + '°';
 
+            document.getElementById('valBreakInterval').textContent = rangeBreakInterval.value;
+            document.getElementById('valBreakDuration').textContent = rangeBreakDuration.value;
+            document.getElementById('valEqFreq').textContent = rangeEqFreq.value;
+            document.getElementById('valBreathAmp').textContent = rangeBreathAmp.value;
             document.getElementById('valDrift').textContent = rangeDrift.value;
             document.getElementById('valShakeAmp').textContent = rangeShakeAmp.value;
             document.getElementById('valShakeSpeed').textContent = parseFloat(rangeShakeSpeed.value).toFixed(1);
@@ -827,6 +1214,37 @@
             }
         }
 
+        function startBreakLoop() {
+            stopBreakLoop();
+            if (!checkBreak.checked) return;
+            const intervalMs = parseInt(rangeBreakInterval.value, 10) * 1000;
+            const durationMs = parseInt(rangeBreakDuration.value, 10);
+
+            breakTimerId = setInterval(() => {
+                if (!checkBreak.checked) return;
+                breakOverlay.classList.add('active');
+                clearTimeout(breakHideTimerId);
+                breakHideTimerId = setTimeout(() => {
+                    breakOverlay.classList.remove('active');
+                }, durationMs);
+            }, intervalMs);
+        }
+
+        function stopBreakLoop() {
+            if (breakTimerId) { clearInterval(breakTimerId); breakTimerId = null; }
+            if (breakHideTimerId) { clearTimeout(breakHideTimerId); breakHideTimerId = null; }
+            breakOverlay.classList.remove('active');
+        }
+
+        function startBreathLoop() {
+            if (breathTimerId) clearInterval(breathTimerId);
+            if (!checkEqBreath.checked) return;
+            breathTimerId = setInterval(() => {
+                if (!checkEqBreath.checked) return;
+                updateVideoStyles();
+            }, 120);
+        }
+
         function startHandheldLoop() {
             if (handheldFrameId) cancelAnimationFrame(handheldFrameId);
             const animateHandheld = (now) => {
@@ -854,14 +1272,43 @@
             handheldFrameId = requestAnimationFrame(animateHandheld);
         }
 
-        [rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate, rangeDrift, rangeShakeAmp, rangeShakeSpeed, rangePitch, rangeDelay, rangeVolume, rangeLevels, rangeEdge, rangeHue, rangeSat, rangeNoise, rangeSepia, rangeBleach].forEach(el => {
-            el.addEventListener('input', updateVideoStyles);
+        [
+            rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate,
+            rangeBreakInterval, rangeBreakDuration, rangeEqFreq, rangeBreathAmp,
+            rangeDrift, rangeShakeAmp, rangeShakeSpeed, rangePitch, rangeDelay, rangeVolume,
+            rangeLevels, rangeEdge, rangeHue, rangeSat, rangeNoise, rangeSepia, rangeBleach
+        ].forEach(el => {
+            el.addEventListener('input', () => {
+                updateVideoStyles();
+                if (el === rangeBreakInterval || el === rangeBreakDuration) {
+                    startBreakLoop();
+                }
+            });
         });
 
         checkFlip.addEventListener('change', updateVideoStyles);
         checkVhs.addEventListener('change', () => vhsOverlay.classList.toggle('active', checkVhs.checked));
         checkScratch.addEventListener('change', () => scratchOverlay.classList.toggle('active', checkScratch.checked));
         checkTv.addEventListener('change', () => tvFrame.classList.toggle('active', checkTv.checked));
+
+        checkBreak.addEventListener('change', () => {
+            breakPanel.classList.toggle('active', checkBreak.checked);
+            if (checkBreak.checked) startBreakLoop();
+            else stopBreakLoop();
+        });
+
+        checkEqBreath.addEventListener('change', () => {
+            eqBreathPanel.classList.toggle('active', checkEqBreath.checked);
+            if (checkEqBreath.checked) {
+                initAudioContext();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                startBreathLoop();
+            } else if (breathTimerId) {
+                clearInterval(breathTimerId);
+                breathTimerId = null;
+            }
+            updateVideoStyles();
+        });
 
         checkDrift.addEventListener('change', () => {
             driftPanel.classList.toggle('active', checkDrift.checked);
@@ -908,12 +1355,14 @@
 
         video.addEventListener('play', () => {
             if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            updateVideoStyles();
         });
 
         video.addEventListener('loadedmetadata', () => {
             const scale = Math.min(1, 720 / (video.videoWidth || 720));
             canvas.width = Math.floor((video.videoWidth || 720) * scale);
             canvas.height = Math.floor((video.videoHeight || 1280) * scale);
+            updateVideoStyles();
             if (checkCartoon.checked) drawCartoonSingleFrame();
         });
 
