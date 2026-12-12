@@ -30,6 +30,7 @@
             max-width: 1050px;
             width: 100%;
             justify-content: center;
+            align-items: flex-start;
         }
         /* Чёрный блок вокруг окна фильма без лишних надписей */
         .player-box {
@@ -44,6 +45,13 @@
             overflow: hidden;
             width: 320px;
             box-shadow: 0 4px 20px rgba(0,0,0,0.75);
+        }
+        @media (min-width: 760px) {
+            .player-box {
+                position: sticky;
+                top: 20px;
+                z-index: 20;
+            }
         }
         /* Окно формата Shorts 9:16 */
         .video-wrapper {
@@ -332,6 +340,16 @@
 </head>
 <body>
 
+    <!-- Скрытый SVG-фильтр для кривизны контуров на DOM-элементах -->
+    <svg width="0" height="0" style="position:absolute;pointer-events:none;">
+        <defs>
+            <filter id="contourWarpFilter" x="-10%" y="-10%" width="120%" height="120%">
+                <feTurbulence id="contourTurb" type="turbulence" baseFrequency="0.012 0.025" numOctaves="2" result="warpMap" />
+                <feDisplacementMap id="contourDisp" in="SourceGraphic" in2="warpMap" scale="0" xChannelSelector="R" yChannelSelector="G" />
+            </filter>
+        </defs>
+    </svg>
+
     <h1>Видеостудия и Веб-Фрейм</h1>
 
     <div class="container">
@@ -483,6 +501,12 @@
                 <label class="checkbox-group" style="color: #82b1ff;">
                     <input type="checkbox" id="checkHandheld"> Ручная камера
                 </label>
+                <label class="checkbox-group" style="color: #90caf9;">
+                    <input type="checkbox" id="checkFisheye"> Рыбий глаз / Линза
+                </label>
+                <label class="checkbox-group" style="color: #ce93d8;">
+                    <input type="checkbox" id="checkWarp"> Кривизна контуров
+                </label>
                 <label class="checkbox-group" style="color: #ffd180;">
                     <input type="checkbox" id="checkBreak"> Перебивки потока
                 </label>
@@ -501,6 +525,28 @@
                 <label class="checkbox-group" style="color: var(--accent); font-weight: bold;">
                     <input type="checkbox" id="checkCartoon"> Мультик (Canvas)
                 </label>
+            </div>
+
+            <!-- Панель: Рыбий глаз / Линза -->
+            <div id="fisheyePanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #90caf9; font-weight: bold;">Геометрическая дисторсия линзы (плюс = рыбий глаз, минус = подушка)</div>
+                <div class="control-group">
+                    <label>Сила линзы: <span id="valFisheye">25</span>%</label>
+                    <input type="range" id="rangeFisheye" min="-80" max="80" step="1" value="25">
+                </div>
+            </div>
+
+            <!-- Панель: Кривизна контуров -->
+            <div id="warpPanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #ce93d8; font-weight: bold;">Лёгкий изгиб линий и контуров кадра</div>
+                <div class="control-group">
+                    <label>Кривизна контуров: <span id="valWarpAmp">6</span></label>
+                    <input type="range" id="rangeWarpAmp" min="1" max="25" step="1" value="6">
+                </div>
+                <div class="control-group">
+                    <label>Частота волн: <span id="valWarpFreq">1.0</span>x</label>
+                    <input type="range" id="rangeWarpFreq" min="0.3" max="3.0" step="0.1" value="1.0">
+                </div>
             </div>
 
             <!-- Панель: Мозаика / Сетка -->
@@ -642,6 +688,9 @@
         const tvFrame = document.getElementById('tvFrame');
         const breakOverlay = document.getElementById('breakOverlay');
 
+        const contourTurb = document.getElementById('contourTurb');
+        const contourDisp = document.getElementById('contourDisp');
+
         const fileInput = document.getElementById('fileInput');
         const urlInput = document.getElementById('urlInput');
         const iframeInput = document.getElementById('iframeInput');
@@ -660,6 +709,15 @@
         let isSeeking = false;
 
         // Чекбоксы и панели
+        const checkFisheye = document.getElementById('checkFisheye');
+        const fisheyePanel = document.getElementById('fisheyePanel');
+        const rangeFisheye = document.getElementById('rangeFisheye');
+
+        const checkWarp = document.getElementById('checkWarp');
+        const warpPanel = document.getElementById('warpPanel');
+        const rangeWarpAmp = document.getElementById('rangeWarpAmp');
+        const rangeWarpFreq = document.getElementById('rangeWarpFreq');
+
         const checkMosaic = document.getElementById('checkMosaic');
         const mosaicPanel = document.getElementById('mosaicPanel');
         const rangeMosaicSize = document.getElementById('rangeMosaicSize');
@@ -728,11 +786,12 @@
         // Список всех элементов настроек для сохранения/восстановления пресета
         const SETTING_IDS = [
             'rangeSpeed', 'rangeContrast', 'rangeBrightness', 'rangeZoom', 'rangeRotate',
+            'rangeFisheye', 'rangeWarpAmp', 'rangeWarpFreq',
             'rangeMosaicSize', 'rangeAmbientLevel',
             'rangeBreakInterval', 'rangeBreakDuration', 'rangeEqFreq', 'rangeBreathAmp',
             'rangeDrift', 'rangeShakeAmp', 'rangeShakeSpeed', 'rangePitch', 'rangeDelay', 'rangeVolume',
             'rangeLevels', 'rangeEdge', 'rangeHue', 'rangeSat', 'rangeNoise', 'rangeSepia', 'rangeBleach',
-            'checkFlip', 'checkVhs', 'checkMosaic', 'checkTv', 'checkScratch', 'checkDrift',
+            'checkFlip', 'checkVhs', 'checkFisheye', 'checkWarp', 'checkMosaic', 'checkTv', 'checkScratch', 'checkDrift',
             'checkHandheld', 'checkBreak', 'checkAudio', 'checkEqBreath', 'checkAmbient', 'checkPanasonic', 'checkCartoon'
         ];
 
@@ -782,6 +841,8 @@
                 }
             });
 
+            fisheyePanel.classList.toggle('active', checkFisheye.checked);
+            warpPanel.classList.toggle('active', checkWarp.checked);
             mosaicOverlay.classList.toggle('active', checkMosaic.checked);
             mosaicPanel.classList.toggle('active', checkMosaic.checked);
             ambientPanel.classList.toggle('active', checkAmbient.checked);
@@ -841,6 +902,7 @@
 
             updateDisplaySurface();
             updateVideoStyles();
+            if (checkCartoon.checked && video.readyState >= 2) drawCartoonSingleFrame();
             presetStatus.textContent = 'Настройки загружены из файла!';
             presetStatus.style.color = '#bb86fc';
         }
@@ -1222,6 +1284,9 @@
             { id: 'rangeContrast', amp: 4, freq: 0.00055, phase: 1.1, step: 1, min: 50, max: 200 },
             { id: 'rangeBrightness', amp: 4, freq: 0.00048, phase: 2.0, step: 1, min: 50, max: 200 },
             { id: 'rangeRotate', amp: 1.5, freq: 0.00038, phase: 0.7, step: 1, min: -180, max: 180 },
+            { id: 'rangeFisheye', amp: 5, freq: 0.00039, phase: 0.8, step: 1, min: -80, max: 80 },
+            { id: 'rangeWarpAmp', amp: 1, freq: 0.00044, phase: 1.5, step: 1, min: 1, max: 25 },
+            { id: 'rangeWarpFreq', amp: 0.15, freq: 0.00036, phase: 2.1, step: 0.1, min: 0.3, max: 3.0 },
             { id: 'rangeMosaicSize', amp: 2, freq: 0.00042, phase: 1.7, step: 2, min: 6, max: 48 },
             { id: 'rangeAmbientLevel', amp: 2, freq: 0.0005, phase: 2.5, step: 1, min: 0, max: 60 },
             { id: 'rangeEqFreq', amp: 120, freq: 0.00035, phase: 1.4, step: 50, min: 250, max: 4500 },
@@ -1316,7 +1381,17 @@
             const rotate = parseFloat(rangeRotate.value) + extraAngle;
             const scaleX = checkFlip.checked ? -baseZoom : baseZoom;
             const scaleY = baseZoom;
-            return `translate(${(offsetX + driftX).toFixed(2)}px, ${(offsetY + driftY).toFixed(2)}px) rotate(${rotate.toFixed(2)}deg) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})`;
+
+            let lensStr = '';
+            if (checkFisheye.checked && !checkCartoon.checked) {
+                const lens = parseFloat(rangeFisheye.value) / 100;
+                const lensScale = lens >= 0 ? (1 + lens * 0.14) : (1 + lens * 0.12);
+                const skewX = lens * 6;
+                const skewY = -lens * 4;
+                lensStr = ` perspective(360px) scale(${lensScale.toFixed(4)}) skew(${skewX.toFixed(2)}deg, ${skewY.toFixed(2)}deg)`;
+            }
+
+            return `translate(${(offsetX + driftX).toFixed(2)}px, ${(offsetY + driftY).toFixed(2)}px) rotate(${rotate.toFixed(2)}deg) scale(${scaleX.toFixed(4)}, ${scaleY.toFixed(4)})${lensStr}`;
         }
 
         function applyTransformToElements(transformStr) {
@@ -1374,6 +1449,9 @@
             valZoom.textContent = rangeZoom.value + '%';
             valRotate.textContent = rangeRotate.value + '°';
 
+            document.getElementById('valFisheye').textContent = rangeFisheye.value;
+            document.getElementById('valWarpAmp').textContent = rangeWarpAmp.value;
+            document.getElementById('valWarpFreq').textContent = parseFloat(rangeWarpFreq.value).toFixed(1);
             document.getElementById('valMosaicSize').textContent = rangeMosaicSize.value;
             document.getElementById('valAmbientLevel').textContent = rangeAmbientLevel.value;
             document.getElementById('valBreakInterval').textContent = rangeBreakInterval.value;
@@ -1401,6 +1479,14 @@
                 const sepiaVal = rangeSepia.value;
                 const saturateVal = Math.max(0, 100 - parseInt(rangeBleach.value));
                 filterStr += ` sepia(${sepiaVal}%) saturate(${saturateVal}%)`;
+            }
+
+            if (checkWarp.checked && !checkCartoon.checked) {
+                const warpAmp = parseFloat(rangeWarpAmp.value);
+                const warpFreq = parseFloat(rangeWarpFreq.value);
+                contourTurb.setAttribute('baseFrequency', `${(0.008 * warpFreq).toFixed(4)} ${(0.018 * warpFreq).toFixed(4)}`);
+                contourDisp.setAttribute('scale', String(Math.round(warpAmp * 0.9)));
+                filterStr += ' url(#contourWarpFilter)';
             }
 
             video.style.filter = filterStr;
@@ -1472,6 +1558,7 @@
 
         [
             rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate,
+            rangeFisheye, rangeWarpAmp, rangeWarpFreq,
             rangeMosaicSize, rangeAmbientLevel,
             rangeBreakInterval, rangeBreakDuration, rangeEqFreq, rangeBreathAmp,
             rangeDrift, rangeShakeAmp, rangeShakeSpeed, rangePitch, rangeDelay, rangeVolume,
@@ -1485,10 +1572,23 @@
                 if (el === rangeBreakInterval || el === rangeBreakDuration) {
                     startBreakLoop();
                 }
+                if (checkCartoon.checked && video.paused && video.readyState >= 2) {
+                    drawCartoonSingleFrame();
+                }
             });
         });
 
         checkFlip.addEventListener('change', updateVideoStyles);
+        checkFisheye.addEventListener('change', () => {
+            fisheyePanel.classList.toggle('active', checkFisheye.checked);
+            updateVideoStyles();
+            if (checkCartoon.checked && video.paused && video.readyState >= 2) drawCartoonSingleFrame();
+        });
+        checkWarp.addEventListener('change', () => {
+            warpPanel.classList.toggle('active', checkWarp.checked);
+            updateVideoStyles();
+            if (checkCartoon.checked && video.paused && video.readyState >= 2) drawCartoonSingleFrame();
+        });
         checkMosaic.addEventListener('change', () => {
             mosaicOverlay.classList.toggle('active', checkMosaic.checked);
             mosaicPanel.classList.toggle('active', checkMosaic.checked);
@@ -1593,6 +1693,52 @@
             animFrameId = requestAnimationFrame(loop);
         }
 
+        function applyCanvasGeometryDistortion(srcData, w, h, lensStrength, warpAmp, warpFreq, timeSec) {
+            const out = new Uint8ClampedArray(srcData.length);
+            const halfW = w * 0.5;
+            const halfH = h * 0.5;
+            const maxR = Math.hypot(halfW, halfH) || 1;
+            const k = lensStrength * 0.42;
+
+            for (let y = 0; y < h; y++) {
+                const ny = (y - halfH) / maxR;
+                const rowWaveX = warpAmp > 0 ? Math.sin(y * 0.045 * warpFreq + timeSec * 1.6) * warpAmp : 0;
+
+                for (let x = 0; x < w; x++) {
+                    const nx = (x - halfW) / maxR;
+                    const r2 = nx * nx + ny * ny;
+
+                    let sx = x;
+                    let sy = y;
+
+                    if (k !== 0) {
+                        const factor = 1 + k * r2;
+                        const zoomComp = k > 0 ? 1 / (1 + k * 0.45) : 1;
+                        sx = halfW + (x - halfW) * factor * zoomComp;
+                        sy = halfH + (y - halfH) * factor * zoomComp;
+                    }
+
+                    if (warpAmp > 0) {
+                        const colWaveY = Math.cos(sx * 0.04 * warpFreq + timeSec * 1.2) * (warpAmp * 0.75);
+                        sx += rowWaveX;
+                        sy += colWaveY;
+                    }
+
+                    const ix = Math.max(0, Math.min(w - 1, Math.round(sx)));
+                    const iy = Math.max(0, Math.min(h - 1, Math.round(sy)));
+
+                    const dstIdx = (y * w + x) * 4;
+                    const srcIdx = (iy * w + ix) * 4;
+
+                    out[dstIdx] = srcData[srcIdx];
+                    out[dstIdx + 1] = srcData[srcIdx + 1];
+                    out[dstIdx + 2] = srcData[srcIdx + 2];
+                    out[dstIdx + 3] = 255;
+                }
+            }
+            return out;
+        }
+
         function drawCartoonSingleFrame() {
             const w = canvas.width;
             const h = canvas.height;
@@ -1608,9 +1754,19 @@
 
             try {
                 const frame = ctx.getImageData(0, 0, w, h);
-                const data = frame.data;
-                const copy = new Uint8ClampedArray(data);
+                const rawData = frame.data;
 
+                const useLens = checkFisheye.checked;
+                const lensStrength = useLens ? parseFloat(rangeFisheye.value) / 100 : 0;
+                const useWarp = checkWarp.checked;
+                const warpAmp = useWarp ? parseFloat(rangeWarpAmp.value) : 0;
+                const warpFreq = useWarp ? parseFloat(rangeWarpFreq.value) : 1;
+
+                const copy = (useLens || useWarp)
+                    ? applyCanvasGeometryDistortion(rawData, w, h, lensStrength, warpAmp, warpFreq, performance.now() * 0.001)
+                    : new Uint8ClampedArray(rawData);
+
+                const data = frame.data;
                 const levels = parseInt(rangeLevels.value, 10);
                 const step = 255 / (levels - 1);
                 const edgeThreshold = parseInt(rangeEdge.value, 10);
