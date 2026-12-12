@@ -112,7 +112,7 @@
             opacity: 0;
             transition: opacity 0.3s;
             z-index: 6;
-            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="f"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15 0"/></filter><rect width="100%\" height="100%\" filter="url(%23n)"/></svg>');
+            background-image: url('data:image/svg+xml;utf8,<svg viewBox="0 0 200 200" xmlns="http://www.w3.org/2000/svg"><filter id="n"><feTurbulence type="fractalNoise" baseFrequency="0.8" numOctaves="3" result="f"/><feColorMatrix type="matrix" values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  0 0 0 0.15 0"/></filter><rect width="100%" height="100%" filter="url(%23n)"/></svg>');
         }
         .scratch-overlay.active { opacity: 1; }
 
@@ -442,7 +442,19 @@
             <div class="row" style="justify-content: space-between; flex-wrap: wrap;">
                 <button class="btn btn-rec" id="recBtn" onclick="toggleRecording()">🔴 Запись и скачивание (.webm)</button>
                 <button class="btn btn-autopilot" id="autopilotBtn" onclick="toggleAutopilot()">✈ Автопилот: ВЫКЛ</button>
+                <button class="btn-autopilot" id="maxShieldBtn" onclick="toggleMaxShield()">🛡 Макс защита: ВЫКЛ</button>
+                <button class="btn-autopilot" id="timbreBtn" onclick="toggleTimbre()">🎙 Тембр: ВЫКЛ</button>
                 <span id="recStatus" style="font-size: 0.75rem; color: #aaa;">Готово к записи</span>
+            </div>
+
+            <!-- Панель управления шкалой тембра голоса (не затрагивается Макс защитой) -->
+            <div id="timbrePanel" class="sub-panel">
+                <div style="font-size: 0.75rem; color: #80cbc4; font-weight: bold;">Шкала тембра голоса: <span id="valTimbreRole">Обычный мужской</span></div>
+                <div class="control-group">
+                    <label>Тембр (низкий ← → высокий): <span id="valTimbreScale">0</span> (питч <span id="valTimbrePitch">1.00</span>x)</label>
+                    <input type="range" id="rangeTimbre" min="-100" max="100" step="1" value="0">
+                </div>
+                <div style="font-size: 0.7rem; color: #9e9e9e;">Грубый мужской (-100..-35) · Обычный мужской (-34..+15) · Женский (+16..+58) · Детский (+59..+100)</div>
             </div>
 
             <hr style="border-color: var(--border); margin: 5px 0;">
@@ -708,6 +720,17 @@
         const timePercentLabel = document.getElementById('timePercentLabel');
         let isSeeking = false;
 
+        // Кнопки и панели: Макс защита и Тембр голоса (не трогаются Макс защитой)
+        const maxShieldBtn = document.getElementById('maxShieldBtn');
+        const timbreBtn = document.getElementById('timbreBtn');
+        const timbrePanel = document.getElementById('timbrePanel');
+        const rangeTimbre = document.getElementById('rangeTimbre');
+        const valTimbreRole = document.getElementById('valTimbreRole');
+        const valTimbreScale = document.getElementById('valTimbreScale');
+        const valTimbrePitch = document.getElementById('valTimbrePitch');
+        let maxShieldEnabled = false;
+        let timbreEnabled = false;
+
         // Чекбоксы и панели
         const checkFisheye = document.getElementById('checkFisheye');
         const fisheyePanel = document.getElementById('fisheyePanel');
@@ -792,14 +815,16 @@
             'rangeDrift', 'rangeShakeAmp', 'rangeShakeSpeed', 'rangePitch', 'rangeDelay', 'rangeVolume',
             'rangeLevels', 'rangeEdge', 'rangeHue', 'rangeSat', 'rangeNoise', 'rangeSepia', 'rangeBleach',
             'checkFlip', 'checkVhs', 'checkFisheye', 'checkWarp', 'checkMosaic', 'checkTv', 'checkScratch', 'checkDrift',
-            'checkHandheld', 'checkBreak', 'checkAudio', 'checkEqBreath', 'checkAmbient', 'checkPanasonic', 'checkCartoon'
+            'checkHandheld', 'checkBreak', 'checkAudio', 'checkEqBreath', 'checkAmbient', 'checkPanasonic', 'checkCartoon',
+            'rangeTimbre'
         ];
 
         function exportSettingsFile() {
             const settings = {
                 version: 1,
                 savedAt: new Date().toISOString(),
-                values: {}
+                values: {},
+                timbreEnabled: timbreEnabled
             };
             SETTING_IDS.forEach(id => {
                 const el = document.getElementById(id);
@@ -840,6 +865,17 @@
                     el.checked = Boolean(vals[id]);
                 }
             });
+
+            if (typeof settings.timbreEnabled === 'boolean') {
+                timbreEnabled = settings.timbreEnabled;
+                timbreBtn.classList.toggle('active', timbreEnabled);
+                timbreBtn.textContent = timbreEnabled ? '🎙 Тембр: ВКЛ' : '🎙 Тембр: ВЫКЛ';
+                timbrePanel.classList.toggle('active', timbreEnabled);
+                if (timbreEnabled) {
+                    initAudioContext();
+                    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+                }
+            }
 
             fisheyePanel.classList.toggle('active', checkFisheye.checked);
             warpPanel.classList.toggle('active', checkWarp.checked);
@@ -944,7 +980,7 @@
             presetStatus.style.color = '#9e9e9e';
         }
 
-        // Web Audio API контекст и узлы (включая фоновый слой)
+        // Web Audio API контекст и узлы (включая фоновый слой и формирователь тембра голоса)
         let audioCtx = null;
         let sourceNode = null;
         let gainNode = null;
@@ -954,6 +990,9 @@
         let dryGainNode = null;
         let wetFilterNode = null;
         let ambientGainNode = null;
+        let timbreLowShelf = null;
+        let timbreHighShelf = null;
+        let timbreBandNode = null;
         let isAudioInitialized = false;
 
         function initAudioContext() {
@@ -970,6 +1009,23 @@
                 filterNode = audioCtx.createGain();
                 filterNode.gain.value = 0;
 
+                // Формирователь тембра голоса: низкие частоты (грубый), речевая середина и высокие форманты (женский/детский)
+                timbreLowShelf = audioCtx.createBiquadFilter();
+                timbreLowShelf.type = 'lowshelf';
+                timbreLowShelf.frequency.value = 260;
+                timbreLowShelf.gain.value = 0;
+
+                timbreBandNode = audioCtx.createBiquadFilter();
+                timbreBandNode.type = 'peaking';
+                timbreBandNode.frequency.value = 1400;
+                timbreBandNode.Q.value = 1.1;
+                timbreBandNode.gain.value = 0;
+
+                timbreHighShelf = audioCtx.createBiquadFilter();
+                timbreHighShelf.type = 'highshelf';
+                timbreHighShelf.frequency.value = 2800;
+                timbreHighShelf.gain.value = 0;
+
                 delayNode = audioCtx.createDelay(1.0);
                 feedbackNode = audioCtx.createGain();
                 feedbackNode.gain.value = 0.3;
@@ -981,7 +1037,10 @@
                 wetFilterNode.connect(filterNode);
                 filterNode.connect(gainNode);
 
-                gainNode.connect(audioCtx.destination);
+                gainNode.connect(timbreLowShelf);
+                timbreLowShelf.connect(timbreBandNode);
+                timbreBandNode.connect(timbreHighShelf);
+                timbreHighShelf.connect(audioCtx.destination);
 
                 sourceNode.connect(delayNode);
                 delayNode.connect(feedbackNode);
@@ -1019,6 +1078,64 @@
             } catch (e) {
                 console.log('Web Audio API init error:', e);
             }
+        }
+
+        function getTimbreInfo(val) {
+            const t = Math.max(-100, Math.min(100, val)) / 100;
+            // Высота/тембр голоса по шкале от -100 (низкий/грубый мужской) до +100 (высокий/детский)
+            const pitch = Math.max(0.55, Math.min(1.65, Number((1 + t * 0.42).toFixed(2))));
+            let role = 'Обычный мужской';
+            if (val <= -35) role = 'Грубый мужской';
+            else if (val <= 15) role = 'Обычный мужской';
+            else if (val <= 58) role = 'Женский';
+            else role = 'Детский';
+            return { t, pitch, role };
+        }
+
+        function updateTimbreAudio() {
+            const val = parseInt(rangeTimbre.value, 10);
+            const info = getTimbreInfo(val);
+            valTimbreScale.textContent = String(val);
+            valTimbreRole.textContent = info.role;
+            valTimbrePitch.textContent = info.pitch.toFixed(2);
+
+            if (!isAudioInitialized || !timbreLowShelf || !timbreBandNode || !timbreHighShelf) return;
+            if (!timbreEnabled) {
+                timbreLowShelf.gain.value = 0;
+                timbreBandNode.gain.value = 0;
+                timbreHighShelf.gain.value = 0;
+                return;
+            }
+            if (info.t < 0) {
+                const neg = Math.abs(info.t);
+                timbreLowShelf.frequency.value = 260;
+                timbreLowShelf.gain.value = neg * 11;
+                timbreBandNode.frequency.value = 950;
+                timbreBandNode.gain.value = -neg * 3;
+                timbreHighShelf.frequency.value = 2600;
+                timbreHighShelf.gain.value = -neg * 9;
+            } else {
+                const pos = info.t;
+                timbreLowShelf.frequency.value = 220;
+                timbreLowShelf.gain.value = -pos * 7;
+                timbreBandNode.frequency.value = 1750 + pos * 650;
+                timbreBandNode.gain.value = pos * 5;
+                timbreHighShelf.frequency.value = 2800;
+                timbreHighShelf.gain.value = pos * 10;
+            }
+        }
+
+        function toggleTimbre() {
+            timbreEnabled = !timbreEnabled;
+            timbreBtn.classList.toggle('active', timbreEnabled);
+            timbreBtn.textContent = timbreEnabled ? '🎙 Тембр: ВКЛ' : '🎙 Тембр: ВЫКЛ';
+            timbrePanel.classList.toggle('active', timbreEnabled);
+            if (timbreEnabled) {
+                initAudioContext();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            }
+            updateTimbreAudio();
+            updateVideoStyles();
         }
 
         function updateEqRouting() {
@@ -1116,7 +1233,8 @@
 
                 if (isAudioInitialized && audioCtx) {
                     const dest = audioCtx.createMediaStreamDestination();
-                    gainNode.connect(dest);
+                    if (timbreHighShelf) timbreHighShelf.connect(dest);
+                    else gainNode.connect(dest);
                     if (dest.stream.getAudioTracks().length > 0) {
                         stream.addTrack(dest.stream.getAudioTracks()[0]);
                     }
@@ -1278,7 +1396,94 @@
             updateVideoStyles();
         }
 
-        // Автопилот: плавное, незаметное изменение всех ползунков кроме Масштаба (rangeZoom)
+        // Максимальная защита: включает сбалансированный набор анти-Content ID эффектов без резкой потери комфорта просмотра.
+        // Не трогает масштаб (rangeZoom) и не трогает шкалу тембра голоса (rangeTimbre / timbreEnabled).
+        function toggleMaxShield() {
+            maxShieldEnabled = !maxShieldEnabled;
+            maxShieldBtn.classList.toggle('active', maxShieldEnabled);
+            maxShieldBtn.textContent = maxShieldEnabled ? '🛡 Макс защита: ВКЛ' : '🛡 Макс защита: ВЫКЛ';
+
+            if (!maxShieldEnabled) {
+                return;
+            }
+
+            initAudioContext();
+            if (audioCtx && audioCtx.state === 'suspended') {
+                audioCtx.resume();
+            }
+
+            rangeSpeed.value = '1.15';
+            rangeContrast.value = '112';
+            rangeBrightness.value = '104';
+            rangeRotate.value = '2';
+
+            checkFlip.checked = true;
+            checkFisheye.checked = true;
+            rangeFisheye.value = '22';
+            fisheyePanel.classList.add('active');
+
+            checkWarp.checked = true;
+            rangeWarpAmp.value = '5';
+            rangeWarpFreq.value = '0.9';
+            warpPanel.classList.add('active');
+
+            checkMosaic.checked = true;
+            rangeMosaicSize.value = '20';
+            mosaicOverlay.classList.add('active');
+            mosaicPanel.classList.add('active');
+
+            checkDrift.checked = true;
+            rangeDrift.value = '3';
+            driftPanel.classList.add('active');
+
+            checkHandheld.checked = true;
+            rangeShakeAmp.value = '4';
+            rangeShakeSpeed.value = '0.9';
+            handheldPanel.classList.add('active');
+
+            checkAudio.checked = true;
+            if (!timbreEnabled) {
+                rangePitch.value = '1.08';
+            }
+            rangeDelay.value = '18';
+            audioPanel.classList.add('active');
+
+            checkEqBreath.checked = true;
+            rangeEqFreq.value = '1250';
+            rangeBreathAmp.value = '6';
+            eqBreathPanel.classList.add('active');
+            startBreathLoop();
+
+            checkAmbient.checked = true;
+            rangeAmbientLevel.value = '14';
+            ambientPanel.classList.add('active');
+
+            checkVhs.checked = false;
+            vhsOverlay.classList.remove('active');
+            checkTv.checked = false;
+            tvFrame.classList.remove('active');
+            checkScratch.checked = false;
+            scratchOverlay.classList.remove('active');
+            checkBreak.checked = false;
+            breakPanel.classList.remove('active');
+            stopBreakLoop();
+            checkPanasonic.checked = false;
+            panasonicPanel.classList.remove('active');
+            panasonicOverlay.classList.remove('active');
+            checkCartoon.checked = false;
+
+            if (autopilotEnabled) {
+                captureAutopilotBase();
+            }
+
+            handheldStartTime = performance.now();
+            startHandheldLoop();
+            updateDisplaySurface();
+            updateTimbreAudio();
+            updateVideoStyles();
+        }
+
+        // Автопилот: плавное, незаметное изменение всех ползунков кроме Масштаба (rangeZoom) и Тембра голоса (rangeTimbre)
         const AUTOPILOT_RANGES = [
             { id: 'rangeSpeed', amp: 0.05, freq: 0.00045, phase: 0.2, step: 0.05, min: 0.5, max: 2.5 },
             { id: 'rangeContrast', amp: 4, freq: 0.00055, phase: 1.1, step: 1, min: 50, max: 200 },
@@ -1327,7 +1532,8 @@
             const elapsed = performance.now() - autopilotStart;
 
             AUTOPILOT_RANGES.forEach(cfg => {
-                if (cfg.id === 'rangeZoom') return;
+                if (cfg.id === 'rangeZoom' || cfg.id === 'rangeTimbre') return;
+                if (cfg.id === 'rangePitch' && timbreEnabled) return;
                 const el = document.getElementById(cfg.id);
                 const baseVal = autopilotBaseValues[cfg.id];
                 if (!el || baseVal === undefined) return;
@@ -1418,7 +1624,12 @@
                 breathFactor = Math.sin(performance.now() * 0.0014) * breathAmp;
             }
 
-            if (checkAudio.checked) {
+            if (timbreEnabled) {
+                const timbreInfo = getTimbreInfo(parseInt(rangeTimbre.value, 10));
+                const rate = Math.max(0.25, timbreInfo.pitch + breathFactor);
+                video.playbackRate = rate;
+                valSpeed.textContent = rate.toFixed(2) + 'x (' + timbreInfo.role + ')';
+            } else if (checkAudio.checked) {
                 const pitch = Math.max(0.25, parseFloat(rangePitch.value) + breathFactor);
                 video.playbackRate = pitch;
                 valSpeed.textContent = pitch.toFixed(2) + 'x (Тон)';
@@ -1440,6 +1651,7 @@
             }
 
             updateEqRouting();
+            updateTimbreAudio();
 
             const mSize = parseInt(rangeMosaicSize.value, 10);
             mosaicOverlay.style.backgroundSize = `${mSize}px ${mSize}px`;
@@ -1555,6 +1767,15 @@
             };
             handheldFrameId = requestAnimationFrame(animateHandheld);
         }
+
+        rangeTimbre.addEventListener('input', () => {
+            if (timbreEnabled) {
+                initAudioContext();
+                if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume();
+            }
+            updateTimbreAudio();
+            updateVideoStyles();
+        });
 
         [
             rangeSpeed, rangeContrast, rangeBrightness, rangeZoom, rangeRotate,
